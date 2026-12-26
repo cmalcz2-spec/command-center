@@ -144,7 +144,7 @@ window.hubSync=async()=>{
   try{await run()}finally{HUB.busy=false;store.write();soft()}
   if(HUB.again)hubSync()};
 function hubBox(){if(!window.Phone)return '';
-  if(!Phone.paired())return '<section class="tip"><b>Use your Command Center food log</b><p>On this phone, open Command Center, go to /strong and tap Connect Strong Base. Until then, food is saved in this app only.</p></section>';
+  if(!Phone.paired())return '<section class="tip"><b>Use your Command Center food log</b><p>On this phone, open your Command Center address with /strong on the end and tap Connect Strong Base. Until then, food is saved in this app only.</p></section>';
   const w=Object.keys(D.protein).filter(k=>!/^h\d+$/.test(k)).length;
   return `<section class="tip row sp"><span>${HUB.state==='ok'||!HUB.state?'Shared with your Command Center food log.':esc(HUB.state)}${w?` ${w} waiting to send.`:''}</span><button data-a="snap">Snap a meal</button></section>`}
 /* never rebuild the page under someone's typing */

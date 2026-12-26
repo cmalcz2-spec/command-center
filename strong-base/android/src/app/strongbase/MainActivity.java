@@ -91,7 +91,12 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
-    @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    /** Back goes to Today first, then leaves the app. */
+    @Override public void onBackPressed() {
+        String at = web.getUrl() == null ? null : Uri.parse(web.getUrl()).getFragment();
+        if (at == null || at.isEmpty() || at.equals("today")) super.onBackPressed();
+        else web.evaluateJavascript("location.hash='today'", null);
+    }
 
     @Override protected void onResume() {
         super.onResume();

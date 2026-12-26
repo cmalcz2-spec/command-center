@@ -13,10 +13,10 @@ MAN=AndroidManifest.xml; FLAG=false
 if [ "${TEST:-0}" = 1 ]; then FLAG=true; sed 's/android:allowBackup/android:usesCleartextTraffic="true" android:debuggable="true" android:allowBackup/' $MAN > "$OUT/M.xml"; MAN="$OUT/M.xml"; fi
 echo "package app.strongbase; final class BuildFlags { static final boolean TEST = $FLAG; }" > "$OUT/src/app/strongbase/BuildFlags.java"
 "$BT/aapt2$X" compile --dir res -o "$OUT/res.zip"
-"$BT/aapt2$X" link -o "$OUT/a.apk" -I "$JAR" --manifest "$MAN" -A "$OUT/assets" "$OUT/res.zip"
+"$BT/aapt2$X" link -o "$OUT/a.apk" -I "$JAR" --manifest "$MAN" "$OUT/res.zip"
 "$JAVA_HOME/bin/javac" -Xlint:-options -source 17 -target 17 -encoding UTF-8 -classpath "$JAR" -d "$OUT/classes" src/app/strongbase/*.java "$OUT"/src/app/strongbase/*.java
 "$JAVA_HOME/bin/java" -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib "$JAR" --output "$OUT" "$OUT"/classes/app/strongbase/*.class
-(cd "$OUT" && "$JAVA_HOME/bin/jar" uf a.apk classes.dex)
+(cd "$OUT" && "$JAVA_HOME/bin/jar" uf a.apk classes.dex assets)  # not aapt2 -A: on Windows it writes img\x.jpg, which Android cannot open
 "$BT/zipalign$X" -f -p 4 "$OUT/a.apk" "$OUT/b.apk"
 KS="$KEYS/strong-base.jks"
 if [ ! -f "$KS" ]; then
