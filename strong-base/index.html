@@ -102,6 +102,7 @@ function local(){ // no shared store in this view: keep the log in this browser
   store={write:async()=>{localStorage.setItem(K,JSON.stringify(D))}};ready=true}
 async function boot(){
   render();
+  if(window.Phone){local();render();return hubSync()}
   if(!window.claude?.use){local();note('Saved on this device only.');return render()}
   let late=setTimeout(()=>note('Still reaching your saved log. Nothing can be logged until it loads.'),1e4);
   const db=await claude.use('db').catch(()=>null);
@@ -117,6 +118,35 @@ async function boot(){
       D[c]=n;if(!s.metadata.fromCache){got.add(c);if(got.size===4&&!ready){ready=true;clearTimeout(late);note('')}}
       soft()},()=>{clearTimeout(late);ready=false;note('Your saved log stopped responding. Reload to keep logging.');soft()})}
 }
+/* ---- Android app only: the food log lives in Command Center. Keys: h123 = saved there, anything else = waiting to be sent ---- */
+const HUB={wait:{},n:0,busy:false,again:false,state:'',gone:new Set()};
+try{HUB.gone=new Set(JSON.parse(localStorage.getItem('strongbase-gone')||'[]'))}catch{}
+const keepGone=()=>localStorage.setItem('strongbase-gone',JSON.stringify([...HUB.gone]));
+const hubCall=(m,p,b)=>new Promise(r=>{const i=++HUB.n;HUB.wait[i]=r;Phone.call(i,m,p,b?JSON.stringify(b):'')});
+window.hubReply=(i,code,text)=>{const f=HUB.wait[i];delete HUB.wait[i];f?.({code,data:code===200?JSON.parse(text):null})};
+window.hubPaired=()=>{toast('Connected to Command Center.');hubSync()};
+window.hubSync=async()=>{
+  if(!window.Phone||!ready||!Phone.paired())return;
+  if(HUB.busy){HUB.again=true;return}
+  HUB.busy=true;HUB.again=false;
+  const fail=c=>{HUB.state=c===401?'Command Center did not accept the key. Connect again from its Strong Base page.':c?'Command Center could not save that (error '+c+').':"Can't reach Command Center. Is Tailscale on?"};
+  const run=async()=>{
+    for(const [id,p] of Object.entries(D.protein).filter(([k])=>!/^h\d+$/.test(k))){
+      const a=await hubCall('POST','food',{cid:id,n:p.n,g:p.g,d:p.d});
+      if(a.code===400)continue; // too old or odd for the hub: it stays on the phone
+      if(a.code!==200)return fail(a.code);
+      if(id in D.protein){delete D.protein[id];D.protein['h'+a.data.id]={...p,mine:true}}else{HUB.gone.add(a.data.id);keepGone()}}
+    for(const id of [...HUB.gone]){const a=await hubCall('DELETE','food/'+id);if(a.code!==200)return fail(a.code);HUB.gone.delete(id);keepGone()}
+    const a=await hubCall('GET','food');if(a.code!==200)return fail(a.code);
+    for(const k in D.protein)if(/^h\d+$/.test(k)&&D.protein[k].d>=a.data.since)delete D.protein[k];
+    for(const {id,...p} of a.data.items)if(!HUB.gone.has(id))D.protein['h'+id]=p;
+    HUB.state='ok';if(a.data.items.some(p=>p.busy))setTimeout(hubSync,8e3)};
+  try{await run()}finally{HUB.busy=false;store.write();soft()}
+  if(HUB.again)hubSync()};
+function hubBox(){if(!window.Phone)return '';
+  if(!Phone.paired())return '<section class="tip"><b>Use your Command Center food log</b><p>On this phone, open Command Center, go to /strong and tap Connect Strong Base. Until then, food is saved in this app only.</p></section>';
+  const w=Object.keys(D.protein).filter(k=>!/^h\d+$/.test(k)).length;
+  return `<section class="tip row sp"><span>${HUB.state==='ok'||!HUB.state?'Shared with your Command Center food log.':esc(HUB.state)}${w?` ${w} waiting to send.`:''}</span><button data-a="snap">Snap a meal</button></section>`}
 /* never rebuild the page under someone's typing */
 function typing(){const a=document.activeElement;return a&&$('view').contains(a)&&/INPUT|SELECT/.test(a.tagName)&&a.type!=='checkbox'}
 function soft(){if(typing())waiting=true;else render()}
@@ -187,8 +217,8 @@ V.protein=()=>{pday??=today();const c=cfg(),t=target(),g=eaten(pday),left=t-g,it
   const seen=new Set(FOODS.map(f=>f[0])),mine=[];Object.values(D.protein).sort((a,b)=>b.t-a.t).forEach(p=>{if(!seen.has(p.n)&&mine.length<6){seen.add(p.n);mine.push([p.n,p.g])}});
   const ms=Object.entries(D.measures).sort((a,b)=>b[0]<a[0]?-1:1);
   return `<div class="band hero"><div class="in"><div class="row sp"><h1>Protein</h1><div class="row"><button data-a="pd" data-n="-1" aria-label="Previous day" style="color:var(--ink)">‹</button><b>${pday===today()?'Today':fmt(pday)}</b><button data-a="pd" data-n="1" aria-label="Next day" style="color:var(--ink)" ${pday>=today()?'disabled':''}>›</button></div></div><div class="row" style="align-items:baseline"><span class="big">${g}</span><h2>of ${t} g</h2></div><div class="bar"><i style="width:${Math.min(100,g/t*100)}%"></i></div><p>${left>0?`${left} g to go. Aim for about ${Math.round(t/4/5)*5} g at each of four meals.`:'Target hit. Nothing extra needed.'}</p>${c.lb?'':'<p>This target is for a 180 lb person. Enter your weight below to get yours.</p>'}</div></div><div class="band"><div class="in">
-  <section><h2>Add food</h2><div class="foods">${mine.concat(FOODS).map(([n,g])=>`<button data-a="food" data-n="${esc(n)}" data-g="${+g}" ${ready?'':'disabled'}><span>${esc(n)}</span><b>${+g} g</b></button>`).join('')}</div><form id="own" class="form" style="margin-top:14px"><label>Something else<input id="fn" maxlength="60" placeholder="Food" ${ready?'':'disabled'}></label><label>Protein in grams<input id="fg" inputmode="numeric" placeholder="30" ${ready?'':'disabled'}></label><button class="go" ${ready?'':'disabled'}>Add</button></form><p class="mut" style="margin-top:8px">Amounts are typical values. When there is a label, use the label.</p></section>
-  <section><h2>${pday===today()?'Eaten today':'Eaten '+fmt(pday)}</h2>${items.map(([id,p])=>`<div class="li"><span>${esc(p.n)}</span><b>${+p.g} g</b><button data-a="rm" data-id="${id}">Remove</button></div>`).join('')||'<p class="mut">Nothing yet. Tap a food above.</p>'}</section>
+  ${hubBox()}<section><h2>Add food</h2><div class="foods">${mine.concat(FOODS).map(([n,g])=>`<button data-a="food" data-n="${esc(n)}" data-g="${+g}" ${ready?'':'disabled'}><span>${esc(n)}</span><b>${+g} g</b></button>`).join('')}</div><form id="own" class="form" style="margin-top:14px"><label>Something else<input id="fn" maxlength="60" placeholder="Food" ${ready?'':'disabled'}></label><label>Protein in grams<input id="fg" inputmode="numeric" placeholder="30" ${ready?'':'disabled'}></label><button class="go" ${ready?'':'disabled'}>Add</button></form><p class="mut" style="margin-top:8px">Amounts are typical values. When there is a label, use the label.</p></section>
+  <section><h2>${pday===today()?'Eaten today':'Eaten '+fmt(pday)}</h2>${items.map(([id,p])=>`<div class="li"><span>${esc(p.n)}</span><b>${p.busy?'Reading photo':+p.g+' g'}</b>${p.mine===false?'<span class="mut">Command Center</span>':`<button data-a="rm" data-id="${id}">Remove</button>`}</div>`).join('')||'<p class="mut">Nothing yet. Tap a food above.</p>'}</section>
   <section><h2>Last 14 days</h2><div class="wk">${ds.map(d=>{const e=eaten(d);return `<i class="${e>=t?'hit':''}" style="height:${e/mx*100}%" title="${fmt(d)}: ${e} g"></i>`}).join('')}</div><div class="wl">${ds.map(d=>`<span>${at(d).getDate()}</span>`).join('')}</div><p class="mut">Green days hit ${t} g. ${ds.filter(d=>eaten(d)>=t).length} of 14 so far.</p></section>
   <section><h2>My target and measurements</h2><form id="body" class="form"><label>Body weight, lb<input id="lb" inputmode="decimal" value="${c.lb||''}" placeholder="180" ${ready?'':'disabled'}></label><label>Protein level<select id="gkg" ${ready?'':'disabled'}>${[[1.6,'Standard, 1.6 g per kg'],[1.8,'Higher, 1.8 g per kg'],[2.2,'Upper limit, 2.2 g per kg']].map(([v,l])=>`<option value="${v}" ${c.gkg==v?'selected':''}>${l}</option>`).join('')}</select></label><label>Hips at widest, inches<input id="hip" inputmode="decimal" ${ready?'':'disabled'}></label><label>Shoulders around, inches<input id="sho" inputmode="decimal" ${ready?'':'disabled'}></label><button class="go" ${ready?'':'disabled'}>Save</button></form>${ms.map(([d,m])=>`<div class="li"><span>${fmt(d)}</span><b>${[m.lb&&+m.lb+' lb',m.hip&&'hips '+ +m.hip+' in',m.sho&&'shoulders '+ +m.sho+' in'].filter(Boolean).join(', ')}</b></div>`).join('')}</section></div></div>`};
 V.guide=()=>'';
@@ -230,9 +260,10 @@ $('view').addEventListener('click',ev=>{
   if(a==='slide'){saveC({start:add(cfg().start,1)});sel=null;return render()}
   if(a==='next'){const d=new Date();d.setDate(d.getDate()+((8-d.getDay())%7||7));saveC({block:cfg().block+1,start:iso(d)});sel=null;location.hash='today';return render()}
   if(a==='food')return addFood(b.dataset.n,+b.dataset.g);
-  if(a==='rm'){del('protein',b.dataset.id);return render()}
+  if(a==='snap')return Phone.openFood();
+  if(a==='rm'){const id=b.dataset.id;if(window.Phone&&/^h\d+$/.test(id)){HUB.gone.add(+id.slice(1));keepGone()}del('protein',id);render();return window.hubSync()}
 });
-function addFood(n,g){put('protein',Date.now().toString(36)+Math.random().toString(36).slice(2,6),{d:pday,n,g,t:Date.now()});const e=eaten(pday),t=target();toast(e>=t&&e-g<t?'Protein target hit.':`${g} g added.`);render()}
+function addFood(n,g){put('protein',Date.now().toString(36)+Math.random().toString(36).slice(2,6),{d:pday,n,g,t:Date.now()});const e=eaten(pday),t=target();toast(e>=t&&e-g<t?'Protein target hit.':`${g} g added.`);render();window.hubSync()}
 $('view').addEventListener('submit',ev=>{ev.preventDefault();if(!ready)return;
   if(ev.target.id==='own'){const g=Math.round(num($('fg').value));if(!g||g>300)return toast('Enter the protein in grams.');addFood($('fn').value.trim()||'Food',g)}
   if(ev.target.id==='body'){const m={lb:num($('lb').value),hip:num($('hip').value),sho:num($('sho').value)};if(m.lb&&(m.lb<70||m.lb>600))return toast('Check the body weight.');saveC({lb:m.lb,gkg:+$('gkg').value});if(m.lb||m.hip||m.sho)put('measures',today(),{...D.measures[today()],...Object.fromEntries(Object.entries(m).filter(([,v])=>v))});toast('Saved. Target is '+target()+' g a day.');render()}});
