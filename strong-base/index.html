@@ -74,6 +74,9 @@ label.chk{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointe
 <template id="guide"><div class="band hero"><div class="in"><h1>What helps, and what gets in the way</h1><p>Lift four days, hit your protein, sleep, and add a little weight or a rep when you can. That covers most of it.</p></div></div><div class="band"><div class="in">
 <section><h2>Go easy on these</h2><dl class="two"><div><dt>Eating too little</dt><dd>A big calorie deficit can stop muscle gain. If your weight is dropping, eat more.</dd><dt>Short nights</dt><dd>Aim for 7 or more hours. Recovery is when you grow.</dd><dt>Heavy drinking</dt><dd>It cuts muscle building even when you eat enough protein. Skip it on lifting days.</dd><dt>Cold plunges right after lifting</dt><dd>They may blunt growth. Do them on rest days or hours later.</dd></div><div><dt>Exhausting cardio before you lift</dt><dd>Normal cardio does not hurt muscle growth. Just do hard runs after lifting or on another day so your legs are fresh.</dd><dt>Going to failure every set</dt><dd>Not needed. Leave two or three good reps.</dd><dt>Sitting for hours</dt><dd>Stand up and squeeze your glutes now and then. It will not build muscle, but it keeps your hips from stiffening.</dd><dt>Swapping exercises every session</dt><dd>You cannot see progress if the exercise keeps changing.</dd></div></dl></section>
 <section><h2>When to add weight</h2><p>When every set reaches the top of the rep range with good form, go up by the smallest jump next time. If not, keep the weight and try for one more rep. Each exercise card tells you which.</p></section>
+<section><h2>Logging weight on a home gym</h2><p><b>Lever arms:</b> write down the total plates you loaded, both sides added together. The arms have weight of their own and the leverage changes the feel, so do not compare it with a barbell. <b>Cables:</b> write down the number on the pin. On a two-pulley machine one handle usually feels like about half of it. What matters is that you log it the same way every time and it goes up.</p></section>
+<section><h2>Before you load it</h2><dl class="two"><div><dt>Lever machine</dt><dd>Set the safety stops, check every pin is fully in, and do one empty rep.</dd><dt>Bench</dt><dd>Lock it or put it against a wall for hip thrusts, and move it right out of the way for squats and deadlifts.</dd></div><div><dt>Dial dumbbell</dt><dd>Set it in the tray, lift an inch and make sure no plate is loose. Never drop it.</dd><dt>Cables</dt><dd>Close every clip and look over the cable ends once a week.</dd></div></dl></section>
+<section><h2>Worth adding to a home gym</h2><ol><li><b>Olympic barbell and a thick bar pad.</b> The biggest upgrade for glutes: two-leg hip thrusts can keep getting heavier long after a 50 lb dumbbell runs out.</li><li><b>Padded ankle strap,</b> if you do not have one. Kickbacks need it.</li><li><b>A set of loop bands.</b> For warm-ups and for making the last glute exercise harder.</li><li><b>Pairs of 1.25 and 2.5 lb plates.</b> Small jumps keep the shoulder press moving.</li><li><b>A second matching dumbbell.</b> Nice to have. Nothing in this plan needs it.</li></ol></section>
 <section><h2>When to stop</h2><p>Muscle burn and soreness for a day or two are normal. Stop the exercise for sharp or joint pain. Stop training and get medical help for chest pain, fainting, or new numbness or weakness. If you have an old back, hip, knee or shoulder injury, or kidney disease, check the plan and the protein target with your clinician first.</p></section>
 <section><h2>Free apps worth pairing</h2><dl class="two"><div><dt><a href="https://www.hevyapp.com/" target="_blank" rel="noopener">Hevy</a>, for lifting</dt><dd>Animated exercises, rest timer, home-screen widgets and a Galaxy Watch app. The free version holds four routines, which is exactly this plan.</dd></div><div><dt><a href="https://cronometer.com/" target="_blank" rel="noopener">Cronometer</a>, for food</dt><dd>Free protein grams and barcode scanning. Oura's Meals feature only says low, medium or high, so it cannot track a gram target.</dd></div></dl></section>
 <section><h2>Where the numbers come from</h2><ol class="src"></ol><p class="mut">Set counts, weekly jumps and exercise picks within these ranges are judgment calls. Demo photos are from the open free-exercise-db project; videos belong to their creators.</p></section></div></div></template>
@@ -84,7 +87,7 @@ const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c
 const pad=n=>String(n).padStart(2,'0'), iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const at=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)}, add=(s,n)=>{const d=at(s);d.setDate(d.getDate()+n);return iso(d)};
 const diff=(a,b)=>Math.round((at(a)-at(b))/864e5), today=()=>iso(new Date()), fmt=(s,o={weekday:'short',month:'short',day:'numeric'})=>at(s).toLocaleDateString('en-US',o);
-const MUS={g:'Glutes',b:'Back',s:'Shoulders',c:'Core'}, MODE={gym:'Full gym',db:'Dumbbells and a bench',bw:'Bodyweight and bands'};
+const MUS={g:'Glutes',b:'Back',s:'Shoulders',c:'Core'}, MODE={home:'Home gym: lever machine, cables, one dumbbell',gym:'Full gym',db:'Dumbbells and a bench',bw:'Bodyweight and bands'};
 const D={settings:{},sessions:{},protein:{},measures:{}};
 let store=null, ready=false, sel=null, pday=null, open=null, waiting=false, T=null, tick=0, actx=null;
 
@@ -153,12 +156,19 @@ function soft(){if(typing())waiting=true;else render()}
 addEventListener('focusout',()=>setTimeout(()=>{if(waiting&&!typing()){waiting=false;render()}},0));
 
 /* ---- plan maths ---- */
-const cfg=()=>({start:'2026-12-28',mode:'gym',lb:0,gkg:1.6,block:1,why:'',...D.settings.main});
+const cfg=()=>{const c={start:'2026-12-28',mode:'home',lb:0,gkg:1.6,block:1,why:'',...D.settings.main};
+  if(c.mode==='gym'&&!c.gear)c.mode='home'; // 'gym' was the old default, saved before the home gym list existed
+  return {...c,gear:1}};
+/* a day with logged sets keeps the exercise list it was logged with */
+const modeOf=n=>{const s=D.sessions[sid(n)],ids=Object.keys(s?.sets||{}).filter(k=>s.sets[k]?.some(x=>x?.done));
+  if(!ids.length)return cfg().mode;if(s.mode)return s.mode;
+  const hit=m=>W[DAYS[n-1]].ex.filter(e=>ids.includes(e.v[m])).length;
+  return ['gym','db','bw','home'].reduce((a,m)=>hit(m)>hit(a)?m:a)};
 const dayN=()=>diff(today(),cfg().start)+1, sid=n=>'b'+cfg().block+'_d'+n;
 const sess=n=>D.sessions[sid(n)]||{block:cfg().block,n,sets:{},checks:{},done:false};
 const target=()=>{const c=cfg();return c.lb?Math.round(c.lb/2.2046*c.gkg/5)*5:130};
 const eaten=d=>Object.values(D.protein).filter(p=>p.d===d).reduce((a,p)=>a+p.g,0);
-const lifts=n=>{const w=W[DAYS[n-1]];return w?w.ex.map(e=>({...e,id:e.v[cfg().mode],n:e.sets[n>7?1:0]})):[]};
+const lifts=n=>{const w=W[DAYS[n-1]];return w?w.ex.map(e=>({...e,id:e.v[modeOf(n)],n:e.sets[n>7?1:0]})):[]};
 const beats=(a,b)=>a.w>b.w||(a.w===b.w&&a.r>b.r);
 function last(id,n){ // most recent earlier session with this exercise
   const cur=(cfg().block*100)+n;
@@ -166,7 +176,7 @@ function last(id,n){ // most recent earlier session with this exercise
 function advice(l,id){const e=EX[id],u=e.sec?' seconds':' reps';
   if(!l)return e.bw?`First time: stop with about 3 good ${e.sec?'seconds':'reps'} left.`:'First time: pick a weight you could lift about 3 more times than asked.';
   const was=l.map(x=>(x.w?x.w+' lb × ':'')+x.r).join(', ');return {was,u}}
-const vlink=k=>{const e=EX[k],v=VID[e?.vid||k];return v?{u:'https://www.youtube.com/watch?v='+v.id,t:`Watch: ${v.channel}, ${Math.floor(v.seconds/60)}:${pad(v.seconds%60)}`}:{u:'https://www.youtube.com/results?search_query='+encodeURIComponent((e?.n||k)+' proper form'),t:'Find a form video'}};
+const vlink=k=>{const e=EX[k],v=VID[e?.vid||k];return v?{u:'https://www.youtube.com/watch?v='+v.id+(v.at?'&t='+v.at+'s':''),t:v.at?`Watch: ${v.channel}, opens at ${Math.floor(v.at/60)}:${pad(v.at%60)}`:`Watch: ${v.channel}, ${Math.floor(v.seconds/60)}:${pad(v.seconds%60)}`}:{u:'https://www.youtube.com/results?search_query='+encodeURIComponent((e?.n||k)+' proper form'),t:'Find a form video'}};
 const demo=(img,name)=>`<button class="demo" data-a="demo" aria-label="${esc(name)} demo, tap to pause"><img loading="lazy" src="img/${img}_0.jpg" alt="${esc(name)}, start"><img loading="lazy" src="img/${img}_1.jpg" alt="${esc(name)}, finish"></button>`;
 
 /* ---- the barbell: one plate per finished workout ---- */
@@ -203,7 +213,7 @@ const stretches=a=>`<section><h2>Stretch</h2><p class="mut" style="margin-bottom
 function card(e,s,isOpen){
   const x=EX[e.id],sets=s.sets[e.id]||[],dn=sets.filter(y=>y?.done).length,v=vlink(e.id),l=last(e.id,sel),a=advice(l,e.id),unit=x.sec?'seconds':'reps';
   const top=l?.length&&l.length>=2&&l.every(y=>y.r>=e.r[1]);
-  const tip=l?`Last time: ${a.was}. ${top?(x.bw?(x.sec?'Add 5 seconds or slow it down.':'Slow the lowering or pause longer.'):`Go up ${x.step} lb.`):`Same ${x.bw?'version':'weight'}, try for one more ${x.sec?'breath':'rep'}.`}`:a;
+  const tip=l?`Last time: ${a.was}. ${top?(x.bw?(x.sec?'Add 5 seconds or slow it down.':'Slow the lowering or pause longer.'):`Go up ${x.up||x.step+' lb'}.`):`Same ${x.bw?'version':'weight'}, try for one more ${x.sec?'breath':'rep'}.`}`:a;
   return `<details class="ex" data-id="${e.id}" ${isOpen?'open':''}><summary><i class="dot" style="background:var(--${e.k})" title="${MUS[e.k]}"></i><h3>${x.n}</h3><span>${dn===e.n?'Done':dn+' of '+e.n}</span></summary><div class="body"><div>${demo(x.img,x.n)}${x.note?`<p class="mut" style="margin-top:6px">${x.note}</p>`:''}<p style="margin-top:8px"><a href="${v.u}" target="_blank" rel="noopener">${esc(v.t)}</a></p></div>
   <div><p><b>${e.n} sets of ${e.r[0]} to ${e.r[1]} ${unit}${x.side?' each side':''}</b>, rest ${e.rest>=120?(e.rest/60)+' minutes':e.rest+' seconds'}</p><ul>${x.cues.map(c=>`<li>${c}</li>`).join('')}</ul><p><b>Avoid:</b> ${x.avoid}</p><p class="tip">${tip}</p>
   ${Array.from({length:e.n},(_,i)=>{const y=sets[i]||{},pw=y.w??l?.[Math.min(i,l.length-1)]?.w??'';return `<div class="set ${y.done?'done':''}"><span>Set ${i+1}</span>${x.bw&&!y.w?`<span class="mut">Bodyweight</span>`:`<input id="w-${e.id}-${i}" inputmode="decimal" placeholder="lb" aria-label="${x.n} set ${i+1} weight in pounds" value="${esc(pw)}" data-f="w" data-id="${e.id}" data-i="${i}" ${ready?'':'disabled'}>`}<input id="r-${e.id}-${i}" inputmode="numeric" placeholder="${unit}" aria-label="${x.n} set ${i+1} ${unit}" value="${esc(y.r??'')}" data-f="r" data-id="${e.id}" data-i="${i}" ${ready?'':'disabled'}><button data-a="set" data-id="${e.id}" data-i="${i}" ${ready?'':'disabled'}>${y.done?'Undo':'Done'}</button></div>`}).join('')}</div></div></details>`}
@@ -239,7 +249,7 @@ $('tplus').onclick=()=>{if(T){T.end+=15e3;step()}};$('tstop').onclick=stop;
 
 /* ---- events ---- */
 const saveS=(s,w)=>put('sessions',sid(s.n),s,w), saveC=x=>put('settings','main',{...cfg(),...x});
-function setVal(id,i){const s=structuredClone(sess(sel));s.sets[id]??=[];for(let j=0;j<=i;j++)s.sets[id][j]??={};return s}
+function setVal(id,i){const s=structuredClone(sess(sel));s.mode=modeOf(sel);s.sets[id]??=[];for(let j=0;j<=i;j++)s.sets[id][j]??={};return s}
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>=0&&n<2000?n:0};
 $('view').addEventListener('click',ev=>{
   const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,n=+b.dataset.n;
